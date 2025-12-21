@@ -132,44 +132,6 @@ Controls the user and group ID used to run the server process.
 
 ---
 
-## JAVA_VENDOR
-
-```
-JAVA_VENDOR=temurin
-```
-
-Selects the Java distribution.
-
-### Typical values
-
-- `temurin`
-- `zulu`
-- `corretto`
-- `oracle` (if available)
-
-This variable is mainly informational unless multiple vendors are bundled.
-
----
-
-## JAVA_MAJOR / JAVA_VERSION_RAW
-
-```
-JAVA_MAJOR=21
-JAVA_VERSION_RAW=21.0.1+12
-```
-
-Expose detected Java runtime information.
-
-### Notes
-
-- Set automatically by the runtime
-- Intended for logging and diagnostics
-- Not meant to be user-controlled
-
-Useful when debugging mod or JVM compatibility issues.
-
----
-
 ## RUNTIME_* Variables
 
 ```
