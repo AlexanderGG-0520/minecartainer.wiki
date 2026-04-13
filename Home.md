@@ -1,162 +1,332 @@
-# Minecraft Server Runtime – Wiki
+# Minecraft Server Wiki
 
-Welcome to the documentation for **minecraft-server runtime image**.
+A **minimal, explicit, and predictable** Minecraft server runtime for Docker and Kubernetes.
 
-This Wiki describes **how this image works**, **why it exists**, and **how to operate it safely in real-world environments** such as Docker Compose and Kubernetes.
+This project is designed for operators who care about:
 
-If you are looking for a _“just run it”_ image, this project may feel unusual.  
-If you are looking for **predictability, reproducibility, and long-term world stability**, you are in the right place.
+* performance
+* operational clarity
+* persistent-volume safety
+* explicit behavior over hidden convenience
 
----
+It is **not** designed to be beginner-oriented or “magically self-healing.”
 
-## Why this project exists
+* * *
 
-Most Minecraft server images mix **installation**, **configuration**, and **runtime behavior** into a single startup flow.
+# What this project is
 
-That approach works well for:
-- ephemeral servers
-- local testing
-- short-lived worlds
+This runtime is built around a simple idea:
 
-However, it becomes problematic when:
-- using **Persistent Volumes**
-- running on **Kubernetes**
-- operating **modded servers (NeoForge / Fabric / Quilt)**
-- restarting pods automatically
+> installation and runtime are different phases, and they should be treated differently.
 
-This project was created to solve one core problem:
+That design affects almost everything in this image:
 
-> **World generation and server state must never change implicitly across restarts.**
+* how files are installed
+* how persistent data is protected
+* how destructive operations are gated
+* how server configuration is applied
+* how Paper / Velocity / modded runtimes are handled
 
----
+This image is especially suited for:
 
-## Core Design Philosophy
+* Kubernetes / GitOps environments
+* servers backed by PVCs
+* performance-sensitive or long-lived worlds
+* operators who want predictable startup behavior
+* advanced Paper / Fabric / Forge / NeoForge / Velocity setups
 
-### 1. Explicit lifecycle separation
+* * *
 
-The server lifecycle is split into two clearly defined phases:
+# What this project is not
 
-| Phase | Purpose | When it runs |
-|------|--------|--------------|
-| **Install Phase** | Create the world and its rules | First startup only |
-| **Runtime Phase** | Run the server safely | Every start |
+This image is intentionally **not**:
 
-Anything that can affect:
-- world generation
-- biome rules
-- dimension structure
+* beginner-friendly
+* auto-repairing
+* “one image that hides all Minecraft differences”
+* optimized for people who do not want to understand their runtime
+* a clone of convenience-first images
 
-**must happen only once**.
+If you want a container that silently rewrites everything until it boots, this is the wrong project.
 
----
+* * *
 
-### 2. PVC-first thinking
+# Core design principles
 
-This image is designed assuming:
-- data directories are **persistent**
-- containers are **replaceable**
-- restarts are **normal**
+## 1. Explicit behavior
 
-No hidden re-initialization happens just because a pod restarted.
+The runtime should do what you told it to do.
 
----
+It should not quietly mutate important state unless that behavior is explicitly part of the design.
 
-### 3. Declarative configuration
+## 2. PVC safety first
 
-Everything configurable from outside the container is exposed as:
-- **environment variables**
-- clearly classified by lifecycle safety
+Persistent data is treated as valuable.
 
-This allows:
-- safe GitOps
-- predictable rollouts
-- easy rollback
+Plugin state, world data, generated configs, and server-side runtime artifacts should not be casually destroyed during normal restarts.
 
----
+## 3. Install phase and runtime phase are separate
 
-## Documentation Structure
+The container performs installation/setup work first, then starts the actual server runtime.
 
-Use this Wiki in the following order:
+That separation makes behavior easier to reason about and reduces accidental drift.
 
-### Getting Started
-Learn how to run the image quickly.
+## 4. Different server types are actually different
 
-- Quick Start
-- Docker Compose example
-- Kubernetes example
+Paper, Fabric, Forge, NeoForge, Velocity, and vanilla do not all behave the same.
 
----
+This project does not pretend they do.
 
-### Environment Variables
-Complete reference of all supported environment variables.
+## 5. Fail fast over silent corruption
 
-- Overview (how variables are classified)
-- Core settings
-- Install-time only variables
-- Runtime-safe variables
-- Advanced / experimental options
+If required input is missing or a destructive operation is unsafe, the runtime should stop clearly instead of guessing.
 
----
+* * *
 
-### Lifecycle Design
-The most important section.
+# Current runtime highlights
 
-- Install Phase
-- Runtime Phase
-- Why this separation exists
-- Real failure examples (world corruption)
+The current implementation includes the following major behaviors.
 
----
+## Multi-Java runtime support
 
-### Storage & Persistence
-How data is laid out and protected.
+The image family currently supports:
 
-- Directory structure
-- PVC / volume strategy
-- World reset mechanism
+* Java 8
+* Java 11
+* Java 17
+* Java 21
+* Java 25
+* Java 25 GPU runtime
 
----
+This allows better alignment with the actual Java requirements of different Minecraft ecosystems.
 
-### Features
-Optional but powerful automation features.
+## Configurable log timestamps
 
-- Server icon automation
-- Resource pack synchronization
-- Mod / datapack handling
-- RCON support
+Runtime logging supports configurable timestamp formatting and timezone selection.
 
----
+Relevant environment variables include:
 
-### FAQ
-Common questions and comparisons.
+* `LOG_TZ`
+* `LOG_TS_FORMAT`
 
-- Differences vs itzg/minecraft-server
-- Common pitfalls
-- Troubleshooting
+This is useful in Kubernetes and other environments where container logs are a primary operational interface.
 
----
+## Safer `server.properties` bootstrap
 
-## Who this project is for
+`server.properties` generation now depends on server type.
 
-This project is ideal if you:
+Examples:
 
-- run Minecraft servers on **Kubernetes**
-- care about **world integrity**
-- operate **modded servers**
-- prefer **explicit behavior over magic**
-- want infrastructure you can reason about
+* Paper / Purpur / vanilla bootstrap through `server.jar`
+* Fabric bootstraps through `fabric-server-launch.jar`
+* Forge / NeoForge bootstrap through `run.sh`
+* Velocity skips `server.properties` entirely
 
-It may be overkill if you:
-- just want a temporary server
-- frequently regenerate worlds
-- prefer minimal configuration
+This matters because not all server types have the same bootstrap path.
 
----
+## Velocity installation via PaperMC Fill v3
 
-## Next step
+Velocity resolution now follows newer Fill v3 behavior rather than older assumptions.
 
-Start here **Getting Started / Quick Start**
+This improves support for modern build/channel handling.
 
-Or, if you want to understand the design deeply:  
+## Paper / Velocity proxy automation
+
+The runtime can generate or patch proxy-related configuration from environment variables.
+
+That includes:
+
+* `velocity.toml`
+* `paper-global.yml`
+* legacy `paper.yml`
+* `spigot.yml`
+
+## Safer plugin synchronization and activation
+
+Plugin handling is designed to avoid casually destroying persistent runtime state.
+
+In general:
+
+* `.jar` files are updated intentionally
+* non-jar plugin data is treated more conservatively
+* `.paper-remapped/` is explicitly protected
+
+## Safer world reset flow
+
+World reset behavior is gated through an explicit flag file and now includes flag age handling.
+
+This reduces the risk of stale destructive requests being executed later by accident.
+
+* * *
+
+# Recommended reading order
+
+If this is your first time reading the Wiki, use this order.
+
+## 1. Getting Started
+
+Start here if you want the shortest safe path to running the image.
+
+Read this first before copying random environment variables.
+
+## 2. Lifecycle Design
+
+This is the most important page in the entire Wiki.
+
+It explains:
+
+* install phase vs runtime phase
+* why some behavior is intentionally strict
+* why persistence safety matters
+* why some configuration is one-time and some is repeatable
+
+If you skip this page, you will probably misunderstand the image.
+
+## 3. Environment Variables
+
+Read this after lifecycle design.
+
+This explains which variables affect:
+
+* install-time behavior
+* runtime behavior
+* server properties
+* proxy configuration
+* storage-backed content
+* optional integrations
+
+## 4. Storage & Persistence
+
+Read this before using PVC-backed worlds in production.
+
+This page should explain:
+
+* what is expected to persist
+* what is safe to regenerate
+* what should not be overwritten casually
+* how the runtime treats world, plugins, configs, and resource data
+
+## 5. World Reset Mechanism
+
+Read this before attempting any destructive reset workflow.
+
+This runtime does not treat world deletion as a casual toggle.
+
+## 6. Proxy Integration
+
+Read this if you use:
+
+* Velocity
+* Paper behind Velocity
+* forwarding secrets
+* generated proxy config
+* forced hosts or multi-backend layouts
+
+## 7. Recent Runtime Changes
+
+Read this if the Wiki page you are on seems older than the current runtime behavior.
+
+This page should track implementation changes that landed after the earlier design documentation was written.
+
+* * *
+
+# Documentation structure
+
+A practical Wiki structure should look like this.
+
+## Essential pages
+
+* Home
+* Getting Started
+* Lifecycle Design
+* Environment Variables
+* Storage & Persistence
+* World Reset Mechanism
+* FAQ
+
+## Strongly recommended pages
+
+* Recent Runtime Changes
+* Proxy Integration (Paper / Velocity)
+* Plugin Sync and Activation Safety
+* Server Type Notes
+* Kubernetes Operation Notes
+
+* * *
+
+# Important operational notes
+
+## This image prefers clarity over convenience
+
+A lot of “why doesn’t it just auto-fix this?” questions have the same answer:
+
+because auto-fixing often means silently mutating persistent state.
+
+That is exactly what this project tries to avoid.
+
+## Persistent data is not disposable by default
+
+Generated files, plugin state, world files, and runtime artifacts often exist for a reason.
+
+This image tries to distinguish between:
+
+* content that should be seeded
+* content that should be overwritten
+* content that should be left alone
+* content that should only be destroyed through an explicit reset path
+
+## Not every environment variable is equal
+
+Some variables are safe to apply repeatedly.
+
+Some are install-time only.
+
+Some are destructive.
+
+Some exist only for specific server families.
+
+If you treat them all like interchangeable startup flags, you will eventually break something.
+
+* * *
+
+# FAQ-style blunt answers
+
+## “Why is this stricter than other images?”
+
+Because strictness is part of the value proposition.
+
+This project is for operators who want to know what the runtime is doing.
+
+## “Why doesn’t it automatically regenerate everything?”
+
+Because regeneration is often just deletion with nicer wording.
+
+That is dangerous on persistent volumes.
+
+## “Why does server type matter so much?”
+
+Because Minecraft server ecosystems are inconsistent.
+
+A single fake abstraction over all of them usually becomes fragile.
+
+## “Can I use this casually on a local machine?”
+
+Yes, but that is not the main target.
+
+The design is most valuable in persistent and operationally sensitive environments.
+
+* * *
+
+# Next step
+
+Start with:
+
+**Getting Started**
+
+Then read:
+
 **Lifecycle Design**
 
+After that:
+
+**Environment Variables**
